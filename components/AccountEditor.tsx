@@ -137,6 +137,14 @@ export default function AccountEditor({
     onChange([...accounts.slice(0, idx), archivedRow, fresh, ...accounts.slice(idx + 1)]);
   };
 
+  // Archive: file the record away (kept for history) without a fresh copy.
+  const archive = (id: string) =>
+    onChange(
+      accounts.map((a) =>
+        a.id === id ? { ...a, archived: true, archivedAt: Date.now() } : a,
+      ),
+    );
+
   const restore = (id: string) =>
     onChange(
       accounts.map((a) =>
@@ -320,6 +328,13 @@ export default function AccountEditor({
                     onClick={() => reset(a.id)}
                   >
                     ↺
+                  </button>
+                  <button
+                    className="btn icon"
+                    title="Archive this record (keep for history, no new copy)"
+                    onClick={() => archive(a.id)}
+                  >
+                    📦
                   </button>
                   <button
                     className="btn icon dup"
