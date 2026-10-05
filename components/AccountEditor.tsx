@@ -65,6 +65,8 @@ interface Props {
   accounts: Account[];
   onChange: (next: Account[]) => void;
   globalStart: string;
+  /** Today (ISO) — the start date given to a reset account's fresh copy. */
+  todayISO: string;
   /** When true, the table is read-only (inputs and buttons are non-interactive). */
   locked?: boolean;
 }
@@ -73,10 +75,14 @@ export default function AccountEditor({
   accounts,
   onChange,
   globalStart,
+  todayISO,
   locked = false,
 }: Props) {
   const update = (id: string, mutate: (a: Account) => Account) =>
     onChange(accounts.map((a) => (a.id === id ? mutate({ ...a }) : a)));
+
+  const live = accounts.filter((a) => !a.archived);
+  const archived = accounts.filter((a) => a.archived);
 
   const addRow = () =>
     onChange([
@@ -113,10 +119,39 @@ export default function AccountEditor({
     onChange([...accounts.slice(0, idx + 1), copy, ...accounts.slice(idx + 1)]);
   };
 
-  const grandPerPayout = accounts.reduce((s, a) => s + payoutTakeHome(a), 0);
-  const grandTotal = accounts.reduce((s, a) => s + accountTakeHome(a), 0);
+  // Reset: archive the current record (kept for history) and drop a fresh copy
+  // of the same config in its place, starting today.
+  const reset = (id: string) => {
+    const idx = accounts.findIndex((a) => a.id === id);
+    if (idx < 0) return;
+    const a = accounts[idx];
+    const archivedRow: Account = { ...a, archived: true, archivedAt: Date.now() };
+    const fresh: Account = {
+      ...a,
+      id: newId(),
+      startDate: todayISO,
+      eval: { ...a.eval },
+      first: { ...a.first },
+      remaining: { ...a.remaining },
+    };
+    onChange([...accounts.slice(0, idx), archivedRow, fresh, ...accounts.slice(idx + 1)]);
+  };
+
+  const restore = (id: string) =>
+    onChange(
+      accounts.map((a) =>
+        a.id === id ? { ...a, archived: false, archivedAt: undefined } : a,
+      ),
+    );
+
+  const fmtDate = (ms?: number) =>
+    ms ? new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+
+  const grandPerPayout = live.reduce((s, a) => s + payoutTakeHome(a), 0);
+  const grandTotal = live.reduce((s, a) => s + accountTakeHome(a), 0);
 
   return (
+    <>
     <div className="table-scroll">
       {/* `inert` makes every input/button inside non-interactive while locked,
           but keeps the values fully readable and the container scrollable. */}
@@ -161,7 +196,7 @@ export default function AccountEditor({
           </tr>
         </thead>
         <tbody>
-          {accounts.map((a) => (
+          {live.map((a) => (
             <tr key={a.id}>
               <td className="text sticky-col">
                 <input
@@ -280,6 +315,13 @@ export default function AccountEditor({
               <td>
                 <div className="row-actions">
                   <button
+                    className="btn icon"
+                    title="Reset: archive this record and start a fresh copy from today"
+                    onClick={() => reset(a.id)}
+                  >
+                    ↺
+                  </button>
+                  <button
                     className="btn icon dup"
                     title="Duplicate this account"
                     onClick={() => duplicate(a.id)}
@@ -309,5 +351,43 @@ export default function AccountEditor({
         </tfoot>
       </table>
     </div>
+
+    {archived.length > 0 && (
+      <div className="archived-list">
+        <div className="archived-head">
+          Archived <span className="muted">({archived.length})</span>
+        </div>
+        {archived.map((a) => (
+          <div className="archived-row" key={a.id}>
+            <span className="archived-name">
+              {a.firm} <span className="muted">{a.size}</span>
+            </span>
+            <span className="muted archived-meta">
+              started {a.startDate || globalStart}
+              {a.archivedAt ? ` · reset ${fmtDate(a.archivedAt)}` : ""}
+            </span>
+            {!locked && (
+              <span className="archived-actions">
+                <button
+                  className="btn icon"
+                  title="Restore this account (make it active again)"
+                  onClick={() => restore(a.id)}
+                >
+                  ↩
+                </button>
+                <button
+                  className="btn icon"
+                  title="Delete this archived record permanently"
+                  onClick={() => remove(a.id)}
+                >
+                  ✕
+                </button>
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    )}
+    </>
   );
 }

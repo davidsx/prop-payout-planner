@@ -34,6 +34,13 @@ export interface Account {
   eval: Phase;
   first: Phase;
   remaining: Phase;
+  /**
+   * When set, this account was reset: it's kept for history but excluded from
+   * all active schedules/stats. A fresh copy (new id, start = reset day) takes
+   * its place. `archivedAt` is epoch ms of the reset.
+   */
+  archived?: boolean;
+  archivedAt?: number;
 }
 
 export type TradingDayMode = "weekdays" | "all" | "sunfri";

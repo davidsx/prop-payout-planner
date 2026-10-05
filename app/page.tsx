@@ -405,26 +405,32 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [celebrate]);
 
-  // Full plan (all accounts) drives the top stat cards. In Live mode it is
-  // re-paced from the recorded actuals.
+  // Reset-archived accounts are kept in state for history but excluded from
+  // every active schedule, stat and picker. `active` is the plan minus them.
+  const active = useMemo(
+    () => ({ ...state, accounts: state.accounts.filter((a) => !a.archived) }),
+    [state],
+  );
+  // Full plan (all active accounts) drives the top stat cards. In Live mode it
+  // is re-paced from the recorded actuals.
   const fullSchedule = useMemo(
     () =>
-      liveMode ? buildLiveSchedule(state, state.actuals, state.rests) : buildSchedule(state),
-    [liveMode, state],
+      liveMode ? buildLiveSchedule(active, active.actuals, active.rests) : buildSchedule(active),
+    [liveMode, active],
   );
   // Calendar + monthly view honor the focused account (if any).
   const activeFocus =
-    focusId && state.accounts.some((a) => a.id === focusId) ? focusId : null;
+    focusId && active.accounts.some((a) => a.id === focusId) ? focusId : null;
   const schedule = useMemo(
     () =>
       liveMode
-        ? buildLiveSchedule(state, state.actuals, state.rests, activeFocus)
-        : buildSchedule(state, activeFocus),
-    [liveMode, state, activeFocus],
+        ? buildLiveSchedule(active, active.actuals, active.rests, activeFocus)
+        : buildSchedule(active, activeFocus),
+    [liveMode, active, activeFocus],
   );
   const months = useMemo(() => monthlySummary(schedule), [schedule]);
   const focusedAccount = activeFocus
-    ? state.accounts.find((a) => a.id === activeFocus) || null
+    ? active.accounts.find((a) => a.id === activeFocus) || null
     : null;
   // Tracking "today" respects the ~5am trading-day rollover.
   const today = tradingTodayISO();
@@ -434,8 +440,8 @@ export default function Home() {
     [fullSchedule, state.actuals, today],
   );
   const liveStats = useMemo(
-    () => liveProjection(state, state.actuals, today, state.rests),
-    [state, today],
+    () => liveProjection(active, active.actuals, today, active.rests),
+    [active, today],
   );
   // Loss alerts for TODAY only (a new trading day clears the alert): yellow
   // when today's loss exceeds the base hit, red when it's 2× or more.
@@ -497,16 +503,16 @@ export default function Home() {
     // Detect a target reached BY this edit (crossed from below to met) today.
     let reached: AccountLive | null = null;
     if (iso === today && value !== null && !Number.isNaN(value)) {
-      const before = liveProjection(state, state.actuals, today, state.rests).find(
+      const before = liveProjection(active, active.actuals, today, active.rests).find(
         (x) => x.accountId === accountId,
       );
       if (before && !before.done && before.pct < 1) {
         const k = hitKey(iso, accountId);
-        const nextActuals = { ...(state.actuals || {}), [k]: value };
-        const nextRests = { ...(state.rests || {}) };
+        const nextActuals = { ...(active.actuals || {}), [k]: value };
+        const nextRests = { ...(active.rests || {}) };
         delete nextRests[k];
         const after = liveProjection(
-          { ...state, actuals: nextActuals, rests: nextRests },
+          { ...active, actuals: nextActuals, rests: nextRests },
           nextActuals,
           today,
           nextRests,
@@ -777,7 +783,7 @@ export default function Home() {
         </div>
         <div className="stat">
           <div className="label">Accounts</div>
-          <div className="value">{state.accounts.length}</div>
+          <div className="value">{active.accounts.length}</div>
         </div>
         <div className="stat">
           <div className="label">Plan length</div>
@@ -812,6 +818,7 @@ export default function Home() {
           accounts={state.accounts}
           onChange={setAccounts}
           globalStart={state.startDate}
+          todayISO={today}
           locked={accountsLocked}
         />
         {!accountsLocked && (
@@ -882,7 +889,7 @@ export default function Home() {
           days, open “Log past days”.
         </p>
         <TodayHits
-          accounts={state.accounts}
+          accounts={active.accounts}
           schedule={fullSchedule}
           actuals={state.actuals}
           todayISO={today}
@@ -915,7 +922,7 @@ export default function Home() {
               onChange={(e) => setFocusId(e.target.value || null)}
             >
               <option value="">All accounts</option>
-              {state.accounts.map((a) => (
+              {active.accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.firm} · {a.size}
                 </option>
