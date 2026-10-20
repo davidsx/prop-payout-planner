@@ -3,12 +3,13 @@
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import {
   Account,
+  Currency,
   DEFAULT_CYCLES,
   accountTakeHome,
   accountTotalDays,
   cyclesOf,
   dailyBaseHit,
-  money,
+  moneyIn,
   newId,
   payoutTakeHome,
 } from "@/lib/calc";
@@ -80,6 +81,12 @@ export default function AccountEditor({
 }: Props) {
   const update = (id: string, mutate: (a: Account) => Account) =>
     onChange(accounts.map((a) => (a.id === id ? mutate({ ...a }) : a)));
+
+  // Take-home columns can be shown in USD or HKD (click a header to toggle).
+  const [ccy, setCcy] = useState<Currency>("USD");
+  const toggleCcy = () => setCcy((c) => (c === "USD" ? "HKD" : "USD"));
+  // The archived section is collapsible.
+  const [archOpen, setArchOpen] = useState(true);
 
   const live = accounts.filter((a) => !a.archived);
   const archived = accounts.filter((a) => a.archived);
@@ -161,9 +168,10 @@ export default function AccountEditor({
   return (
     <>
     <div className="table-scroll">
-      {/* `inert` makes every input/button inside non-interactive while locked,
-          but keeps the values fully readable and the container scrollable. */}
-      <table className="editor" inert={locked}>
+      {/* `inert` on the body/footer makes every input/button inside
+          non-interactive while locked, but keeps the values readable, the
+          container scrollable, and the header currency toggle usable. */}
+      <table className="editor">
         <thead>
           <tr className="groups">
             <th className="text sticky-col"></th>
@@ -187,8 +195,16 @@ export default function AccountEditor({
             <th title="Total payout cycles: 1st target + Remaining re-hits">Cycle</th>
             <th>Payout</th>
             <th>Rate</th>
-            <th title="One payout day = count × payout × rate">Take-home</th>
-            <th title="All cycles = cycle × count × payout × rate">Total take-home</th>
+            <th title="One payout day = count × payout × rate. Click to switch USD / HKD">
+              <button type="button" className="ccy-head" onClick={toggleCcy}>
+                Take-home <span className="ccy-badge">{ccy}</span>
+              </button>
+            </th>
+            <th title="All cycles = cycle × count × payout × rate. Click to switch USD / HKD">
+              <button type="button" className="ccy-head" onClick={toggleCcy}>
+                Total take-home <span className="ccy-badge">{ccy}</span>
+              </button>
+            </th>
             <th>Min day</th>
             <th className="grp-eval">Target</th>
             <th className="grp-eval">Days</th>
@@ -203,7 +219,7 @@ export default function AccountEditor({
             <th></th>
           </tr>
         </thead>
-        <tbody>
+        <tbody inert={locked}>
           {live.map((a) => (
             <tr key={a.id}>
               <td className="text sticky-col">
@@ -257,8 +273,8 @@ export default function AccountEditor({
                   onCommit={(n) => update(a.id, (x) => ((x.rate = n), x))}
                 />
               </td>
-              <td className="derived">{money(payoutTakeHome(a))}</td>
-              <td className="derived">{money(accountTakeHome(a))}</td>
+              <td className="derived">{moneyIn(payoutTakeHome(a), ccy)}</td>
+              <td className="derived">{moneyIn(accountTakeHome(a), ccy)}</td>
               <td>
                 <NumField
                   value={a.minDay}
@@ -355,12 +371,12 @@ export default function AccountEditor({
             </tr>
           ))}
         </tbody>
-        <tfoot>
+        <tfoot inert={locked}>
           <tr>
             <td className="text sticky-col">Total</td>
             <td colSpan={6}></td>
-            <td className="derived">{money(grandPerPayout)}</td>
-            <td className="derived">{money(grandTotal)}</td>
+            <td className="derived">{moneyIn(grandPerPayout, ccy)}</td>
+            <td className="derived">{moneyIn(grandTotal, ccy)}</td>
             <td colSpan={12}></td>
           </tr>
         </tfoot>
@@ -369,17 +385,24 @@ export default function AccountEditor({
 
     {archived.length > 0 && (
       <div className="archived-list">
-        <div className="archived-head">
+        <button
+          type="button"
+          className="archived-head"
+          onClick={() => setArchOpen((v) => !v)}
+          aria-expanded={archOpen}
+        >
+          <span className={`archived-caret${archOpen ? " open" : ""}`}>▸</span>
           Archived <span className="muted">({archived.length})</span>
-        </div>
-        {archived.map((a) => (
+        </button>
+        {archOpen &&
+          archived.map((a) => (
           <div className="archived-row" key={a.id}>
             <span className="archived-name">
               {a.firm} <span className="muted">{a.size}</span>
             </span>
             <span className="muted archived-meta">
               started {a.startDate || globalStart}
-              {a.archivedAt ? ` · reset ${fmtDate(a.archivedAt)}` : ""}
+              {a.archivedAt ? ` · archived ${fmtDate(a.archivedAt)}` : ""}
             </span>
             {!locked && (
               <span className="archived-actions">

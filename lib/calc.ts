@@ -942,6 +942,20 @@ export function money(n: number): string {
   });
 }
 
+/** Display currencies for the take-home columns. */
+export type Currency = "USD" | "HKD";
+/** USD → HKD (HKD is pegged to the USD at ~7.8). */
+export const USD_HKD = 7.8;
+/** Format a USD amount in the chosen display currency. */
+export function moneyIn(usd: number, currency: Currency = "USD"): string {
+  const v = currency === "HKD" ? usd * USD_HKD : usd;
+  return v.toLocaleString("en-US", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+  });
+}
+
 let seq = 0;
 export function newId(): string {
   seq += 1;

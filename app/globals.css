@@ -493,6 +493,36 @@ select {
   gap: 5px;
 }
 
+/* ---- Currency toggle on take-home headers ---- */
+.ccy-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ccy-head:hover {
+  color: var(--text);
+}
+.ccy-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 20px;
+  background: var(--accent-dim, var(--bg-elev-2));
+  color: var(--accent-text);
+  border: 1px solid var(--accent);
+}
+
 /* ---- Archived accounts ---- */
 .archived-list {
   margin-top: 12px;
@@ -502,12 +532,31 @@ select {
   padding: 10px 14px;
 }
 .archived-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-faint);
   margin-bottom: 6px;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  cursor: pointer;
+  text-align: left;
+}
+.archived-head:hover {
+  color: var(--text);
+}
+.archived-caret {
+  display: inline-block;
+  transition: transform 0.12s ease;
+}
+.archived-caret.open {
+  transform: rotate(90deg);
 }
 .archived-row {
   display: flex;
