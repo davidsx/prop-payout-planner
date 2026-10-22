@@ -523,6 +523,31 @@ select {
   border: 1px solid var(--accent);
 }
 
+/* ---- Merge selection ---- */
+.firm-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.merge-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.merge-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.merge-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+
 /* ---- Archived accounts ---- */
 .archived-list {
   margin-top: 12px;

@@ -17,8 +17,11 @@ import {
   accountTotalDays,
   buildLiveSchedule,
   buildSchedule,
+  cyclesOf,
   fromISO,
   hitKey,
+  holidaySet,
+  newId,
   payoutKey,
   hitSummary,
   liveProjection,
@@ -26,6 +29,8 @@ import {
   monthlySummary,
   seedAccounts,
   toISO,
+  tradingDates,
+  tradingOrdinal,
 } from "@/lib/calc";
 
 const STORAGE_KEY = "prop-payout-planner:v1";
@@ -565,6 +570,110 @@ export default function Home() {
       return { ...s, payoutActuals };
     });
 
+  // Merge several separate accounts into one combined account. Allowed only at
+  // a clean sync point: same config, and all either at eval-start or all just
+  // funded (eval passed, no payouts, nothing earned into the first target yet).
+  // The merged account keeps the config, sums counts, starts on the earliest
+  // start date, and carries a count-weighted average of each logged day (by
+  // trading-day ordinal) so a funded set reconstructs a representative history.
+  // Returns an error message when the merge isn't allowed, or null on success.
+  const mergeAccounts = (ids: string[]): string | null => {
+    const picked = state.accounts.filter((a) => ids.includes(a.id) && !a.archived);
+    if (picked.length < 2) return "Select at least two accounts to merge.";
+
+    // Same economic config across all picked accounts.
+    const sig = (a: Account) =>
+      JSON.stringify([
+        a.payout, a.rate, a.minDay, cyclesOf(a),
+        a.eval.target, a.eval.days,
+        a.first.target, a.first.days,
+        a.remaining.target, a.remaining.days,
+      ]);
+    const sig0 = sig(picked[0]);
+    if (picked.some((a) => sig(a) !== sig0))
+      return "Accounts must share the same payout, rate, min day, cycles and phase targets to merge.";
+
+    // Every account must be at the same clean stage: all in eval, or all just
+    // funded — with nothing earned into the current phase yet.
+    const liveById = new Map(liveStats.map((l) => [l.accountId, l]));
+    const statuses = picked.map((a) => liveById.get(a.id));
+    if (statuses.some((s) => !s)) return "Couldn't read live status for an account.";
+    const phases = new Set(statuses.map((s) => s!.phaseKey));
+    if (statuses.some((s) => s!.done)) return "A finished account can't be merged.";
+    if (phases.size !== 1) return "All accounts must be at the same stage (all eval, or all just funded).";
+    const phase = statuses[0]!.phaseKey;
+    if (phase !== "eval" && phase !== "first")
+      return "Merge is only allowed at eval-start or just after funding.";
+    if (statuses.some((s) => Math.abs(s!.earnedInPhase) >= 1))
+      return "Each account must have zero profit in its current stage (merge at a clean start).";
+
+    const holidays = holidaySet(state.holidays);
+    const startOf = (a: Account) => a.startDate || state.startDate;
+    const earliest = picked.reduce(
+      (min, a) => (startOf(a) < min ? startOf(a) : min),
+      startOf(picked[0]),
+    );
+    const totalCount = picked.reduce((s, a) => s + a.count, 0);
+
+    // Count-weighted average of each logged day, aligned by trading-day ordinal.
+    const rec = state.actuals || {};
+    const byOrdinal = new Map<number, { sum: number; weight: number }>();
+    for (const a of picked) {
+      const s = startOf(a);
+      for (const [key, value] of Object.entries(rec)) {
+        const sep = key.lastIndexOf("|");
+        if (sep < 0) continue;
+        if (key.slice(sep + 1) !== a.id) continue;
+        const iso = key.slice(0, sep);
+        const k = tradingOrdinal(s, iso, state.tradingDayMode, holidays) - 1;
+        if (k < 0) continue;
+        const cur = byOrdinal.get(k) || { sum: 0, weight: 0 };
+        cur.sum += value * a.count;
+        cur.weight += a.count;
+        byOrdinal.set(k, cur);
+      }
+    }
+
+    const mergedId = newId();
+    const mergedActuals: Record<string, number> = {};
+    if (byOrdinal.size > 0) {
+      const maxK = Math.max(...byOrdinal.keys());
+      const isoList = tradingDates(earliest, maxK + 1, state.tradingDayMode, holidays);
+      for (const [k, { sum, weight }] of byOrdinal) {
+        const iso = isoList[k];
+        if (!iso || weight === 0) continue;
+        mergedActuals[hitKey(iso, mergedId)] = sum / weight;
+      }
+    }
+
+    const base = picked[0];
+    const merged: Account = {
+      ...base,
+      id: mergedId,
+      startDate: earliest,
+      count: totalCount,
+      eval: { ...base.eval },
+      first: { ...base.first },
+      remaining: { ...base.remaining },
+      archived: false,
+      archivedAt: undefined,
+    };
+
+    const names = picked.map((a) => `${a.firm} ${a.size}`).join(", ");
+    if (!confirm(`Merge ${picked.length} accounts (${names}) into one with ${totalCount} parallel accounts? The originals will be archived.`))
+      return null;
+
+    const now = Date.now();
+    setState((s) => {
+      const accounts = s.accounts.map((a) =>
+        ids.includes(a.id) && !a.archived ? { ...a, archived: true, archivedAt: now } : a,
+      );
+      accounts.push(merged);
+      return { ...s, accounts, actuals: { ...(s.actuals || {}), ...mergedActuals } };
+    });
+    return null;
+  };
+
   // Toggle a whole day as a holiday (skipped for all accounts).
   const toggleHoliday = (iso: string) =>
     setState((s) => {
@@ -831,6 +940,7 @@ export default function Home() {
           onChange={setAccounts}
           globalStart={state.startDate}
           todayISO={today}
+          onMerge={mergeAccounts}
           locked={accountsLocked}
         />
         {!accountsLocked && (

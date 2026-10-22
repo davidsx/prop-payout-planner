@@ -68,6 +68,8 @@ interface Props {
   globalStart: string;
   /** Today (ISO) — the start date given to a reset account's fresh copy. */
   todayISO: string;
+  /** Merge the given account ids into one; returns an error message or null. */
+  onMerge?: (ids: string[]) => string | null;
   /** When true, the table is read-only (inputs and buttons are non-interactive). */
   locked?: boolean;
 }
@@ -77,6 +79,7 @@ export default function AccountEditor({
   onChange,
   globalStart,
   todayISO,
+  onMerge,
   locked = false,
 }: Props) {
   const update = (id: string, mutate: (a: Account) => Account) =>
@@ -88,8 +91,30 @@ export default function AccountEditor({
   // The archived section is collapsible.
   const [archOpen, setArchOpen] = useState(true);
 
+  // Multi-select for merging.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [mergeError, setMergeError] = useState<string | null>(null);
+  const toggleSel = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
   const live = accounts.filter((a) => !a.archived);
   const archived = accounts.filter((a) => a.archived);
+  const selectedLive = live.filter((a) => selected.has(a.id));
+
+  const doMerge = () => {
+    if (!onMerge) return;
+    const err = onMerge(selectedLive.map((a) => a.id));
+    if (err) setMergeError(err);
+    else {
+      setMergeError(null);
+      setSelected(new Set());
+    }
+  };
 
   const addRow = () =>
     onChange([
@@ -223,11 +248,25 @@ export default function AccountEditor({
           {live.map((a) => (
             <tr key={a.id}>
               <td className="text sticky-col">
-                <input
-                  className="text"
-                  value={a.firm}
-                  onChange={(e) => update(a.id, (x) => ((x.firm = e.target.value), x))}
-                />
+                <div className="firm-cell">
+                  {onMerge && (
+                    <input
+                      type="checkbox"
+                      className="merge-check"
+                      title="Select to merge"
+                      checked={selected.has(a.id)}
+                      onChange={() => {
+                        setMergeError(null);
+                        toggleSel(a.id);
+                      }}
+                    />
+                  )}
+                  <input
+                    className="text"
+                    value={a.firm}
+                    onChange={(e) => update(a.id, (x) => ((x.firm = e.target.value), x))}
+                  />
+                </div>
               </td>
               <td>
                 <input
@@ -382,6 +421,28 @@ export default function AccountEditor({
         </tfoot>
       </table>
     </div>
+
+    {onMerge && !locked && (selectedLive.length > 0 || mergeError) && (
+      <div className="merge-bar">
+        <button
+          className="btn primary"
+          onClick={doMerge}
+          disabled={selectedLive.length < 2}
+          title="Combine the selected accounts into one (same config, at a clean start)"
+        >
+          Merge {selectedLive.length || ""} selected
+        </button>
+        {selectedLive.length > 0 && (
+          <button className="btn" onClick={() => { setSelected(new Set()); setMergeError(null); }}>
+            Clear
+          </button>
+        )}
+        {selectedLive.length === 1 && (
+          <span className="hint">Select one more to merge.</span>
+        )}
+        {mergeError && <span className="merge-error">{mergeError}</span>}
+      </div>
+    )}
 
     {archived.length > 0 && (
       <div className="archived-list">
