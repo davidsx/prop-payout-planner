@@ -69,6 +69,12 @@ export interface PlannerState {
    */
   rests?: Record<string, true>;
   /**
+   * Real take-home actually received for a payout, overriding the estimate.
+   * Keyed by `${accountId}#${payoutNo}` (see payoutKey); payoutNo is 1-based in
+   * payout order. A missing entry means "use the estimate".
+   */
+  payoutActuals?: Record<string, number>;
+  /**
    * Days to skip trading entirely (market/personal holidays), keyed by ISO
    * date. A holiday is removed from the trading calendar for ALL accounts, so
    * the whole plan shifts to the next real trading day.
@@ -85,6 +91,11 @@ export type DayResult = "hit" | "partial" | "miss" | "pending";
 /** Storage key for one account's result on one day. */
 export function hitKey(iso: string, accountId: string): string {
   return `${iso}|${accountId}`;
+}
+
+/** Storage key for the real amount of an account's Nth payout (1-based). */
+export function payoutKey(accountId: string, payoutNo: number): string {
+  return `${accountId}#${payoutNo}`;
 }
 
 /**
@@ -291,8 +302,14 @@ export interface PayoutEvent {
   size: string;
   /** Which milestone triggered this payout. */
   milestone: "first" | "remaining";
-  /** Take-home for this payout = payout * rate. */
+  /** Effective take-home for this payout — the real amount if recorded, else the estimate. */
   amount: number;
+  /** 1-based payout number for this account (stable key for the real amount). */
+  payoutNo: number;
+  /** Estimated take-home = count * payout * rate (before any real override). */
+  estimate: number;
+  /** True when `amount` is a recorded real payout rather than the estimate. */
+  actual: boolean;
 }
 
 export interface DaySchedule {
@@ -338,8 +355,8 @@ export function phaseAtIndex(a: Account, i: number): PhaseKey | null {
  */
 function payoutIndicesFor(
   a: Account,
-): { index: number; amount: number; milestone: "first" | "remaining" }[] {
-  const events: { index: number; amount: number; milestone: "first" | "remaining" }[] = [];
+): { index: number; amount: number; milestone: "first" | "remaining"; payoutNo: number }[] {
+  const events: { index: number; amount: number; milestone: "first" | "remaining"; payoutNo: number }[] = [];
   const each = a.payout * a.rate * a.count;
   if (a.count <= 0 || each <= 0) return events;
 
@@ -352,17 +369,17 @@ function payoutIndicesFor(
   // also the first day of the next phase's work.
   const doneIdx = Math.max(0, (fDays > 0 ? fEnd : eEnd) - 1); // last day of 1st target
   const payIdx = doneIdx + 1;
-  events.push({ index: payIdx, amount: each, milestone: "first" });
+  events.push({ index: payIdx, amount: each, milestone: "first", payoutNo: 1 });
 
   const rest = cyclesOf(a) - 1;
   if (rest > 0 && rDays > 0) {
     // One payout the day after each cycle completes: payIdx + k × remaining.days.
     for (let k = 1; k <= rest; k++) {
-      events.push({ index: payIdx + k * rDays, amount: each, milestone: "remaining" });
+      events.push({ index: payIdx + k * rDays, amount: each, milestone: "remaining", payoutNo: k + 1 });
     }
   } else if (rest > 0) {
     // No remaining cadence — pile the rest onto the first payout day.
-    events.push({ index: payIdx, amount: rest * each, milestone: "remaining" });
+    events.push({ index: payIdx, amount: rest * each, milestone: "remaining", payoutNo: 2 });
   }
   return events;
 }
@@ -435,16 +452,21 @@ export function buildSchedule(state: PlannerState, focusId?: string | null): Sch
     for (const ev of payoutIndicesFor(a)) {
       const iso = isoList[ev.index];
       if (!iso) continue;
+      const override = state.payoutActuals?.[payoutKey(a.id, ev.payoutNo)];
+      const amount = override ?? ev.amount;
       const day = ensureDay(iso);
       day.payouts.push({
         accountId: a.id,
         firm: a.firm,
         size: a.size,
         milestone: ev.milestone,
-        amount: ev.amount,
+        amount,
+        payoutNo: ev.payoutNo,
+        estimate: ev.amount,
+        actual: override !== undefined,
       });
-      day.payoutTotal += ev.amount;
-      grandTakeHome += ev.amount;
+      day.payoutTotal += amount;
+      grandTakeHome += amount;
     }
   }
 
@@ -513,6 +535,7 @@ export function buildLiveSchedule(
     let si = 0;
     let acc = 0;
     let used = 0;
+    let payNo = 0; // payouts flushed so far for this account (1-based once emitted)
     const pending: ("first" | "remaining")[] = []; // payouts due the next trading day
     for (let p = 0; p < isoList.length && (si < steps.length || pending.length > 0); p++) {
       const iso = isoList[p];
@@ -522,9 +545,21 @@ export function buildLiveSchedule(
       // A target hit on the previous day pays out today.
       while (pending.length > 0) {
         const milestone = pending.shift() as "first" | "remaining";
-        day.payouts.push({ accountId: a.id, firm: a.firm, size: a.size, milestone, amount: each });
-        day.payoutTotal += each;
-        grandTakeHome += each;
+        payNo += 1;
+        const override = state.payoutActuals?.[payoutKey(a.id, payNo)];
+        const amount = override ?? each;
+        day.payouts.push({
+          accountId: a.id,
+          firm: a.firm,
+          size: a.size,
+          milestone,
+          amount,
+          payoutNo: payNo,
+          estimate: each,
+          actual: override !== undefined,
+        });
+        day.payoutTotal += amount;
+        grandTakeHome += amount;
       }
 
       if (si >= steps.length) continue; // only flushing final payouts now

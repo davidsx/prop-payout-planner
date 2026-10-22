@@ -19,6 +19,7 @@ import {
   buildSchedule,
   fromISO,
   hitKey,
+  payoutKey,
   hitSummary,
   liveProjection,
   money,
@@ -553,6 +554,17 @@ export default function Home() {
       return { ...s, rests, actuals };
     });
 
+  // Record (or clear) the real amount actually received for a payout, keyed by
+  // account + payout number. Clearing falls back to the estimate.
+  const setPayout = (accountId: string, payoutNo: number, value: number | null) =>
+    setState((s) => {
+      const payoutActuals = { ...(s.payoutActuals || {}) };
+      const k = payoutKey(accountId, payoutNo);
+      if (value === null || Number.isNaN(value)) delete payoutActuals[k];
+      else payoutActuals[k] = value;
+      return { ...s, payoutActuals };
+    });
+
   // Toggle a whole day as a holiday (skipped for all accounts).
   const toggleHoliday = (iso: string) =>
     setState((s) => {
@@ -962,6 +974,7 @@ export default function Home() {
           actuals={state.actuals}
           holidays={state.holidays}
           onToggleHoliday={toggleHoliday}
+          onSetPayout={setPayout}
           focusId={activeFocus}
         />
       </section>

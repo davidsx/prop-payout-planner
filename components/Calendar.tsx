@@ -1,14 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import ActualInput from "./ActualInput";
 import {
   DaySchedule,
+  PayoutEvent,
   PHASE_LABEL,
   Schedule,
   fromISO,
   hitKey,
   isTradingDay,
   money,
+  payoutKey,
   resultOf,
   toISO,
   TradingDayMode,
@@ -35,6 +38,8 @@ interface Props {
   actuals?: Record<string, number>;
   holidays?: Record<string, true>;
   onToggleHoliday?: (iso: string) => void;
+  /** Record the real amount received for an account's Nth payout. */
+  onSetPayout?: (accountId: string, payoutNo: number, value: number | null) => void;
   focusId?: string | null; // when focused on one account, show its logged P&L
 }
 
@@ -46,6 +51,7 @@ export default function Calendar({
   actuals,
   holidays,
   onToggleHoliday,
+  onSetPayout,
   focusId,
 }: Props) {
   const start = fromISO(startISO);
@@ -90,6 +96,56 @@ export default function Calendar({
   const selectedDay: DaySchedule | undefined = selected
     ? schedule.byIso.get(selected)
     : undefined;
+
+  // Pair each trading entry with its payout (if the day is also a payout day),
+  // then surface any payout with no matching entry — e.g. the final payout,
+  // which lands the day after the last target — as its own row so it's visible
+  // and editable too.
+  const dayRows = useMemo(() => {
+    if (!selectedDay) return null;
+    const used = new Set<string>();
+    const entries = selectedDay.entries.map((e) => {
+      const payout = selectedDay.payouts.find(
+        (p) => p.accountId === e.accountId && !used.has(payoutKey(p.accountId, p.payoutNo)),
+      );
+      if (payout) used.add(payoutKey(payout.accountId, payout.payoutNo));
+      return { e, payout };
+    });
+    const extra = selectedDay.payouts.filter(
+      (p) => !used.has(payoutKey(p.accountId, p.payoutNo)),
+    );
+    return { entries, extra };
+  }, [selectedDay]);
+
+  // The take-home cell: the estimate until the payout day arrives, then an
+  // editable field to record the real amount received (clearing reverts to the
+  // estimate). Future payouts show the estimate read-only.
+  const renderPayout = (payout: PayoutEvent | undefined, dayIso: string) => {
+    const editable = payout && dayIso <= todayISO && !!onSetPayout;
+    return (
+      <td className={`derived payout-cell${payout?.actual ? " real" : ""}`}>
+        {!payout ? (
+          "—"
+        ) : !editable ? (
+          <span className={payout.actual ? undefined : "muted"}>
+            {money(payout.amount)}
+            {!payout.actual && <span className="payout-est"> est</span>}
+          </span>
+        ) : (
+          <>
+            <ActualInput
+              value={payout.actual ? payout.amount : undefined}
+              onCommit={(n) => onSetPayout!(payout.accountId, payout.payoutNo, n)}
+              placeholder={money(payout.estimate)}
+            />
+            <span className="payout-est">
+              {payout.actual ? "✓ real" : `est ${money(payout.estimate)}`}
+            </span>
+          </>
+        )}
+      </td>
+    );
+  };
 
   // Active scheduled days in the currently-viewed month (for the mobile agenda).
   const monthKey = `${view.year}-${String(view.month + 1).padStart(2, "0")}`;
@@ -361,13 +417,14 @@ export default function Calendar({
                 <th>Accts</th>
                 <th>Daily / acct</th>
                 <th>Daily total</th>
-                <th>Take-home</th>
+                <th title="Estimated take-home — record the real amount once a payout is received">
+                  Take-home
+                </th>
                 <th>P&amp;L</th>
               </tr>
             </thead>
             <tbody>
-              {selectedDay.entries.map((e, k) => {
-                const payout = selectedDay.payouts.find((p) => p.accountId === e.accountId);
+              {dayRows?.entries.map(({ e, payout }, k) => {
                 const pnl = actuals?.[hitKey(selectedDay.iso, e.accountId)];
                 // Red for a loss, blue for a profit below the base hit, green
                 // once the per-account base hit (daily target) is reached.
@@ -380,7 +437,7 @@ export default function Calendar({
                         ? "hit"
                         : "partial";
                 return (
-                  <tr key={k}>
+                  <tr key={`e${k}`}>
                     <td className="text">
                       {e.firm} <span className="muted">{e.size}</span>
                     </td>
@@ -390,7 +447,7 @@ export default function Calendar({
                     <td>{e.count > 1 ? `×${e.count}` : e.count}</td>
                     <td>{money(e.perAccountTarget)}</td>
                     <td>{money(e.dailyTarget)}</td>
-                    <td className="derived">{payout ? money(payout.amount) : "—"}</td>
+                    {renderPayout(payout, selectedDay.iso)}
                     <td className={r ? `pnl-val ${r}` : undefined}>
                       {e.rest ? (
                         <span className="muted">Rest</span>
@@ -403,6 +460,21 @@ export default function Calendar({
                   </tr>
                 );
               })}
+              {dayRows?.extra.map((p, k) => (
+                <tr key={`p${k}`}>
+                  <td className="text">
+                    {p.firm} <span className="muted">{p.size}</span>
+                  </td>
+                  <td className="text">
+                    <span className="tag payout">payout</span>
+                  </td>
+                  <td className="muted">—</td>
+                  <td className="muted">—</td>
+                  <td className="muted">—</td>
+                  {renderPayout(p, selectedDay.iso)}
+                  <td className="muted">—</td>
+                </tr>
+              ))}
             </tbody>
             <tfoot>
               <tr>
