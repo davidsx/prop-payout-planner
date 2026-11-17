@@ -1,8 +1,11 @@
 "use client";
 
-import { MonthSummary, money } from "@/lib/calc";
+import { useState } from "react";
+import { Currency, MonthSummary, money, moneyIn } from "@/lib/calc";
 
 export default function MonthlySummary({ months }: { months: MonthSummary[] }) {
+  // Take-home columns can be shown in USD or HKD (click a header to toggle).
+  const [ccy, setCcy] = useState<Currency>("USD");
   if (months.length === 0) {
     return <p className="hint">No scheduled days yet — add an account or set phase days.</p>;
   }
@@ -17,6 +20,15 @@ export default function MonthlySummary({ months }: { months: MonthSummary[] }) {
     { tradingDays: 0, targetSum: 0, payout: 0 },
   );
 
+  const toggleCcy = () => setCcy((c) => (c === "USD" ? "HKD" : "USD"));
+  const ccyHead = (label: string) => (
+    <th title="Click to switch USD / HKD">
+      <button type="button" className="ccy-head" onClick={toggleCcy}>
+        {label} <span className="ccy-badge">{ccy}</span>
+      </button>
+    </th>
+  );
+
   let running = 0;
 
   return (
@@ -27,8 +39,8 @@ export default function MonthlySummary({ months }: { months: MonthSummary[] }) {
             <th className="text">Month</th>
             <th>Trading days</th>
             <th>Profit needed</th>
-            <th>Take-home</th>
-            <th>Cumulative take-home</th>
+            {ccyHead("Take-home")}
+            {ccyHead("Cumulative take-home")}
           </tr>
         </thead>
         <tbody>
@@ -39,8 +51,8 @@ export default function MonthlySummary({ months }: { months: MonthSummary[] }) {
                 <td className="text">{m.label}</td>
                 <td>{m.tradingDays}</td>
                 <td>{money(m.targetSum)}</td>
-                <td className="derived">{m.payout > 0 ? money(m.payout) : "—"}</td>
-                <td>{money(running)}</td>
+                <td className="derived">{m.payout > 0 ? moneyIn(m.payout, ccy) : "—"}</td>
+                <td>{moneyIn(running, ccy)}</td>
               </tr>
             );
           })}
@@ -50,8 +62,8 @@ export default function MonthlySummary({ months }: { months: MonthSummary[] }) {
             <td className="text">Total</td>
             <td>{totals.tradingDays}</td>
             <td>{money(totals.targetSum)}</td>
-            <td className="derived">{money(totals.payout)}</td>
-            <td>{money(totals.payout)}</td>
+            <td className="derived">{moneyIn(totals.payout, ccy)}</td>
+            <td>{moneyIn(totals.payout, ccy)}</td>
           </tr>
         </tfoot>
       </table>
