@@ -1310,7 +1310,7 @@ tfoot td {
   letter-spacing: 0.04em;
   display: block;
 }
-/* Logged P&L shown in a focused account's calendar cells */
+/* Logged P&L across the accounts shown in the calendar. */
 .cell-pnl {
   font-size: 13px;
   font-weight: 700;
@@ -1332,6 +1332,15 @@ tfoot td {
 }
 .cell-pnl.miss {
   color: var(--danger);
+}
+.cell-pnl.pending {
+  color: var(--text-dim);
+}
+.actual-coverage {
+  display: block;
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--text-faint);
 }
 .cell-foot {
   margin-top: auto;
@@ -1662,7 +1671,18 @@ tfoot td {
     font-size: 11px;
   }
   .cell .target .tlabel {
-    display: none;
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+  .cell-pnl {
+    font-size: 11px;
+  }
+  .cell-pnl .tlabel {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+  .cell .actual-coverage {
+    font-size: 8px;
   }
   .cell .dot {
     width: 6px;

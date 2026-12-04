@@ -40,7 +40,6 @@ interface Props {
   onToggleHoliday?: (iso: string) => void;
   /** Record the real amount received for an account's Nth payout. */
   onSetPayout?: (accountId: string, payoutNo: number, value: number | null) => void;
-  focusId?: string | null; // when focused on one account, show its logged P&L
 }
 
 export default function Calendar({
@@ -52,7 +51,6 @@ export default function Calendar({
   holidays,
   onToggleHoliday,
   onSetPayout,
-  focusId,
 }: Props) {
   const start = fromISO(startISO);
   const [view, setView] = useState(() => ({
@@ -157,6 +155,50 @@ export default function Calendar({
       : money(d.dailyTargetTotal);
 
   const payoutLabel = (d: DaySchedule) => money(d.payoutTotal);
+
+  // Actuals are logged per account; multiply by the parallel count to match
+  // the combined daily target. A missing log is different from a recorded $0.
+  const actualOf = (d: DaySchedule) => {
+    const entries = d.entries.filter((e) => !e.rest);
+    let total = 0;
+    let logged = 0;
+    let minimum = 0;
+    for (const e of entries) {
+      const actual = actuals?.[hitKey(d.iso, e.accountId)];
+      minimum += e.minDay * e.count;
+      if (actual === undefined) continue;
+      total += actual * e.count;
+      logged++;
+    }
+    return {
+      total: logged > 0 ? total : undefined,
+      logged,
+      expected: entries.length,
+      result: logged === entries.length
+        ? resultOf(total, d.dailyTargetTotal, minimum)
+        : "pending",
+    };
+  };
+
+  const renderActual = (d: DaySchedule) => {
+    const actual = actualOf(d);
+    if (actual.expected === 0 || (actual.total === undefined && d.iso > todayISO)) {
+      return null;
+    }
+    return (
+      <span className={`cell-pnl ${actual.result}`}>
+        <span className="tlabel">Actual</span>
+        {actual.total === undefined ? "—" : money(actual.total)}
+        {actual.logged > 0 && actual.logged < actual.expected && (
+          <span className="actual-coverage">
+            {actual.logged}/{actual.expected} logged
+          </span>
+        )}
+      </span>
+    );
+  };
+
+  const selectedActual = selectedDay ? actualOf(selectedDay).total : undefined;
 
   // Aggregate across the day's active accounts: miss if any missed, hit if all
   // hit, partial if all logged with at least min-day profit, else pending.
@@ -281,7 +323,7 @@ export default function Calendar({
 
               {info && info.dailyTargetTotal > 0 && (
                 <div className="target">
-                  <span className="tlabel">Daily target</span>
+                  <span className="tlabel">Target</span>
                   {info.entries.length === 1 && info.entries[0].count > 1 ? (
                     <span>
                       {info.entries[0].count} × {money(info.entries[0].perAccountTarget)}
@@ -292,20 +334,7 @@ export default function Calendar({
                 </div>
               )}
 
-              {focusId &&
-                info &&
-                (() => {
-                  const pnl = actuals?.[hitKey(iso, focusId)];
-                  if (pnl === undefined) return null;
-                  const e = info.entries[0];
-                  const r = e ? resultOf(pnl, e.perAccountTarget, e.minDay) : "pending";
-                  return (
-                    <div className={`cell-pnl ${r}`}>
-                      <span className="tlabel">P&amp;L</span>
-                      {money(pnl)}
-                    </div>
-                  );
-                })()}
+              {info && renderActual(info)}
 
               {info && (info.entries.length > 0 || info.payoutTotal > 0) && (
                 <div className="cell-foot">
@@ -374,6 +403,7 @@ export default function Calendar({
                       <span className="tlabel"> /day</span>
                     </span>
                   )}
+                  {renderActual(info)}
                 </span>
                 {info.payoutTotal > 0 && (
                   <span className="payout-pill">💰 {payoutLabel(info)}</span>
@@ -420,7 +450,7 @@ export default function Calendar({
                 <th title="Estimated take-home — record the real amount once a payout is received">
                   Take-home
                 </th>
-                <th>P&amp;L</th>
+                <th>Actual P&amp;L</th>
               </tr>
             </thead>
             <tbody>
@@ -448,13 +478,18 @@ export default function Calendar({
                     <td>{money(e.perAccountTarget)}</td>
                     <td>{money(e.dailyTarget)}</td>
                     {renderPayout(payout, selectedDay.iso)}
-                    <td className={r ? `pnl-val ${r}` : undefined}>
+                    <td
+                      className={r ? `pnl-val ${r}` : undefined}
+                      title={pnl !== undefined && e.count > 1
+                        ? `${money(pnl)} per account × ${e.count} accounts`
+                        : undefined}
+                    >
                       {e.rest ? (
                         <span className="muted">Rest</span>
                       ) : pnl === undefined ? (
                         <span className="muted">—</span>
                       ) : (
-                        money(pnl)
+                        money(pnl * e.count)
                       )}
                     </td>
                   </tr>
@@ -486,19 +521,9 @@ export default function Calendar({
                   {selectedDay.payoutTotal > 0 ? money(selectedDay.payoutTotal) : "—"}
                 </td>
                 <td>
-                  {(() => {
-                    const logged = selectedDay.entries.filter(
-                      (e) =>
-                        !e.rest &&
-                        actuals?.[hitKey(selectedDay.iso, e.accountId)] !== undefined,
-                    );
-                    if (logged.length === 0) return <span className="muted">—</span>;
-                    const sum = logged.reduce(
-                      (s, e) => s + (actuals?.[hitKey(selectedDay.iso, e.accountId)] ?? 0),
-                      0,
-                    );
-                    return money(sum);
-                  })()}
+                  {selectedActual === undefined
+                    ? <span className="muted">—</span>
+                    : money(selectedActual)}
                 </td>
               </tr>
             </tfoot>

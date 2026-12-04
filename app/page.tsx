@@ -1085,7 +1085,6 @@ export default function Home() {
           holidays={state.holidays}
           onToggleHoliday={toggleHoliday}
           onSetPayout={setPayout}
-          focusId={activeFocus}
         />
       </section>
 
