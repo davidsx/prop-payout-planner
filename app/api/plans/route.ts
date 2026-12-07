@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { kvConfigured, planKey, randomSpace, redis } from "@/lib/kv";
 import type { PlannerState, VersionMeta } from "@/lib/calc";
+import { pruneDeletedAccounts } from "@/lib/account-history";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -64,12 +65,12 @@ export async function POST(req: NextRequest) {
   }
 
   const now = Date.now();
-  const state: PlannerState = {
+  const state = pruneDeletedAccounts({
     ...(src as PlannerState),
     name,
     createdAt: now,
     updatedAt: now,
-  };
+  });
   try {
     await redis.set(planKey(space), state);
     return NextResponse.json({ configured: true, ok: true, space, state });

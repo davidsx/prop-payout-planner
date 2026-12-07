@@ -41,6 +41,16 @@ $44,100**.
   spread evenly across the *Remaining* phase.
 - Click any active day for a per-account breakdown.
 
+## Account history
+
+- **Breached** moves an account into history without a replacement.
+- **Reset** keeps the old attempt labeled Reset and creates a fresh account
+  with the same settings, starting today. The new account starts without logs.
+- **Merge** keeps the originals labeled Merged and combines their counts and
+  progress into the new account.
+- Deleting an account also removes its P&L, rest, and payout logs. Deleted
+  account IDs are retained so an older browser save cannot restore that data.
+
 ## Storage & cloud sync
 
 By default the plan is saved to your browser's `localStorage`. Optionally it

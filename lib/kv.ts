@@ -18,6 +18,10 @@ export const kvConfigured = Boolean(url && token);
 
 /** Redis client, or null when no backend is configured (dev / local-only). */
 export const redis = kvConfigured ? new Redis({ url: url!, token: token! }) : null;
+/** Raw JSON is needed when comparing a saved plan atomically before replacing it. */
+export const rawRedis = kvConfigured
+  ? new Redis({ url: url!, token: token!, automaticDeserialization: false })
+  : null;
 
 /** Redis key for a plan space. */
 export function planKey(space: string): string {

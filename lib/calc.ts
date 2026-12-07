@@ -3,6 +3,13 @@
 // ---------------------------------------------------------------------------
 
 export type PhaseKey = "eval" | "first" | "remaining";
+export type ArchiveReason = "breached" | "reset" | "merged";
+
+export const ARCHIVE_REASON_LABEL: Record<ArchiveReason, string> = {
+  breached: "Breached",
+  reset: "Reset",
+  merged: "Merged",
+};
 
 export interface Phase {
   /** Profit target (in account currency) that must be reached in this phase. */
@@ -35,12 +42,13 @@ export interface Account {
   first: Phase;
   remaining: Phase;
   /**
-   * When set, this account was reset: it's kept for history but excluded from
-   * all active schedules/stats. A fresh copy (new id, start = reset day) takes
-   * its place. `archivedAt` is epoch ms of the reset.
+   * Historical accounts are excluded from active schedules/stats. The reason
+   * distinguishes a breached account, a reset attempt, and merged originals.
+   * Legacy records may have no reason. `archivedAt` is the event's epoch ms.
    */
   archived?: boolean;
   archivedAt?: number;
+  archivedReason?: ArchiveReason;
 }
 
 export type TradingDayMode = "weekdays" | "all" | "sunfri";
@@ -55,6 +63,8 @@ export interface PlannerState {
   createdAt?: number;
   /** Epoch ms of the last write (server-stamped). */
   updatedAt?: number;
+  /** Permanently removed account IDs, retained so stale saves cannot restore them. */
+  deletedAccountIds?: string[];
   /**
    * Actual take-home/profit recorded for each account on each day, keyed by
    * `${iso}|${accountId}` (see hitKey). The difference vs that day's base

@@ -3,6 +3,7 @@
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import {
   Account,
+  ARCHIVE_REASON_LABEL,
   Currency,
   DEFAULT_CYCLES,
   accountTakeHome,
@@ -88,7 +89,7 @@ export default function AccountEditor({
   // Take-home columns can be shown in USD or HKD (click a header to toggle).
   const [ccy, setCcy] = useState<Currency>("USD");
   const toggleCcy = () => setCcy((c) => (c === "USD" ? "HKD" : "USD"));
-  // The archived section is collapsible.
+  // Account history is collapsible.
   const [archOpen, setArchOpen] = useState(true);
 
   // Multi-select for merging.
@@ -151,17 +152,22 @@ export default function AccountEditor({
     onChange([...accounts.slice(0, idx + 1), copy, ...accounts.slice(idx + 1)]);
   };
 
-  // Reset: archive the current record (kept for history) and drop a fresh copy
-  // of the same config in its place, starting today.
+  // Reset: keep the old attempt as Reset and start the same config fresh today.
   const reset = (id: string) => {
     const idx = accounts.findIndex((a) => a.id === id);
     if (idx < 0) return;
     const a = accounts[idx];
-    const archivedRow: Account = { ...a, archived: true, archivedAt: Date.now() };
+    if (a.archived) return;
+    const archivedRow: Account = {
+      ...a, archived: true, archivedAt: Date.now(), archivedReason: "reset",
+    };
     const fresh: Account = {
       ...a,
       id: newId(),
       startDate: todayISO,
+      archived: false,
+      archivedAt: undefined,
+      archivedReason: undefined,
       eval: { ...a.eval },
       first: { ...a.first },
       remaining: { ...a.remaining },
@@ -169,18 +175,22 @@ export default function AccountEditor({
     onChange([...accounts.slice(0, idx), archivedRow, fresh, ...accounts.slice(idx + 1)]);
   };
 
-  // Archive: file the record away (kept for history) without a fresh copy.
-  const archive = (id: string) =>
+  // A breached account keeps its history without creating a replacement.
+  const breach = (id: string) =>
     onChange(
       accounts.map((a) =>
-        a.id === id ? { ...a, archived: true, archivedAt: Date.now() } : a,
+        a.id === id && !a.archived
+          ? { ...a, archived: true, archivedAt: Date.now(), archivedReason: "breached" }
+          : a,
       ),
     );
 
   const restore = (id: string) =>
     onChange(
       accounts.map((a) =>
-        a.id === id ? { ...a, archived: false, archivedAt: undefined } : a,
+        a.id === id
+          ? { ...a, archived: false, archivedAt: undefined, archivedReason: undefined }
+          : a,
       ),
     );
 
@@ -378,18 +388,18 @@ export default function AccountEditor({
               <td>
                 <div className="row-actions">
                   <button
-                    className="btn icon"
-                    title="Reset: archive this record and start a fresh copy from today"
+                    className="btn"
+                    title="Keep this attempt as Reset and start a fresh copy from today"
                     onClick={() => reset(a.id)}
                   >
-                    ↺
+                    ↺ Reset
                   </button>
                   <button
-                    className="btn icon"
-                    title="Archive this record (keep for history, no new copy)"
-                    onClick={() => archive(a.id)}
+                    className="btn"
+                    title="Mark this account as breached (keep its history, no replacement)"
+                    onClick={() => breach(a.id)}
                   >
-                    📦
+                    Breached
                   </button>
                   <button
                     className="btn icon dup"
@@ -453,7 +463,7 @@ export default function AccountEditor({
           aria-expanded={archOpen}
         >
           <span className={`archived-caret${archOpen ? " open" : ""}`}>▸</span>
-          Archived <span className="muted">({archived.length})</span>
+          Account history <span className="muted">({archived.length})</span>
         </button>
         {archOpen &&
           archived.map((a) => (
@@ -461,9 +471,12 @@ export default function AccountEditor({
             <span className="archived-name">
               {a.firm} <span className="muted">{a.size}</span>
             </span>
+            <span className={`history-reason ${a.archivedReason || "legacy"}`}>
+              {a.archivedReason ? ARCHIVE_REASON_LABEL[a.archivedReason] : "Archived"}
+            </span>
             <span className="muted archived-meta">
               started {a.startDate || globalStart}
-              {a.archivedAt ? ` · archived ${fmtDate(a.archivedAt)}` : ""}
+              {a.archivedAt ? ` · ${fmtDate(a.archivedAt)}` : ""}
             </span>
             {!locked && (
               <span className="archived-actions">

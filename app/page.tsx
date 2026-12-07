@@ -7,6 +7,7 @@ import HitTracker from "@/components/HitTracker";
 import LiveProjection from "@/components/LiveProjection";
 import MonthlySummary from "@/components/MonthlySummary";
 import TodayHits from "@/components/TodayHits";
+import { pruneDeletedAccounts } from "@/lib/account-history";
 import {
   Account,
   AccountLive,
@@ -93,7 +94,7 @@ function loadState(): PlannerState {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as PlannerState;
     if (!parsed.accounts?.length) return fallback;
-    return parsed;
+    return pruneDeletedAccounts(parsed);
   } catch {
     return fallback;
   }
@@ -125,6 +126,8 @@ export default function Home() {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncRef = useRef(sync);
   syncRef.current = sync;
+  const spaceRef = useRef(space);
+  spaceRef.current = space;
 
   // Remember the current space in localStorage and keep the address bar clean
   // (strip any ?space= param; sharing is done explicitly via "Copy link").
@@ -246,9 +249,14 @@ export default function Home() {
       })
         .then((r) => r.json())
         .then((d) => {
-          setSync(d.configured ? "synced" : "local");
+          if (spaceRef.current !== space) return;
+          setSync(d.configured ? (d.ok ? "synced" : "error") : "local");
           // Reflect the new name/updatedAt in the local version list.
           if (d.ok && d.state) {
+            const deletedIds: string[] = d.state.deletedAccountIds || [];
+            if (deletedIds.some((id) => !stateRef.current.deletedAccountIds?.includes(id))) {
+              setState((s) => pruneDeletedAccounts(s, deletedIds));
+            }
             setVersions((vs) =>
               vs.map((v) =>
                 v.space === space
@@ -263,7 +271,9 @@ export default function Home() {
             );
           }
         })
-        .catch(() => setSync("error"));
+        .catch(() => {
+          if (spaceRef.current === space) setSync("error");
+        });
     }, 700);
   }, [state, mounted, space]);
 
@@ -411,7 +421,7 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [celebrate]);
 
-  // Reset-archived accounts are kept in state for history but excluded from
+  // Historical accounts are kept in state but excluded from
   // every active schedule, stat and picker. `active` is the plan minus them.
   const active = useMemo(
     () => ({ ...state, accounts: state.accounts.filter((a) => !a.archived) }),
@@ -501,7 +511,12 @@ export default function Home() {
         ? fmtShort(breachDates[0])
         : `${fmtShort(breachDates[0])} – ${fmtShort(breachDates[breachDates.length - 1])}`;
 
-  const setAccounts = (accounts: Account[]) => setState((s) => ({ ...s, accounts }));
+  const setAccounts = (accounts: Account[]) =>
+    setState((s) => {
+      const kept = new Set(accounts.map((account) => account.id));
+      const removed = s.accounts.filter((account) => !kept.has(account.id));
+      return pruneDeletedAccounts({ ...s, accounts }, removed.map((account) => account.id));
+    });
   const setStart = (startDate: string) => setState((s) => ({ ...s, startDate }));
   const setMode = (tradingDayMode: TradingDayMode) =>
     setState((s) => ({ ...s, tradingDayMode }));
@@ -657,16 +672,19 @@ export default function Home() {
       remaining: { ...base.remaining },
       archived: false,
       archivedAt: undefined,
+      archivedReason: undefined,
     };
 
     const names = picked.map((a) => `${a.firm} ${a.size}`).join(", ");
-    if (!confirm(`Merge ${picked.length} accounts (${names}) into one with ${totalCount} parallel accounts? The originals will be archived.`))
+    if (!confirm(`Merge ${picked.length} accounts (${names}) into one with ${totalCount} parallel accounts? The originals will be kept in history as Merged.`))
       return null;
 
     const now = Date.now();
     setState((s) => {
       const accounts = s.accounts.map((a) =>
-        ids.includes(a.id) && !a.archived ? { ...a, archived: true, archivedAt: now } : a,
+        ids.includes(a.id) && !a.archived
+          ? { ...a, archived: true, archivedAt: now, archivedReason: "merged" as const }
+          : a,
       );
       accounts.push(merged);
       return { ...s, accounts, actuals: { ...(s.actuals || {}), ...mergedActuals } };

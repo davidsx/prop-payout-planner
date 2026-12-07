@@ -548,7 +548,7 @@ select {
   font-size: 12px;
 }
 
-/* ---- Archived accounts ---- */
+/* ---- Account history ---- */
 .archived-list {
   margin-top: 12px;
   border: 1px solid var(--border-soft);
@@ -600,6 +600,26 @@ select {
 }
 .archived-meta {
   font-size: 12px;
+}
+.history-reason {
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: var(--bg-elev-2);
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 700;
+}
+.history-reason.breached {
+  background: color-mix(in srgb, var(--danger) 10%, var(--bg-elev));
+  color: var(--danger);
+}
+.history-reason.reset {
+  background: var(--blue-dim);
+  color: var(--blue);
+}
+.history-reason.merged {
+  background: var(--violet-dim);
+  color: var(--violet);
 }
 .archived-actions {
   display: flex;
