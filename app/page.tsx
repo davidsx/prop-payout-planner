@@ -7,7 +7,7 @@ import HitTracker from "@/components/HitTracker";
 import LiveProjection from "@/components/LiveProjection";
 import MonthlySummary from "@/components/MonthlySummary";
 import TodayHits from "@/components/TodayHits";
-import { pruneDeletedAccounts } from "@/lib/account-history";
+import { pruneDeletedAccounts, startFundedAccount } from "@/lib/account-history";
 import {
   Account,
   AccountLive,
@@ -520,6 +520,11 @@ export default function Home() {
   const setStart = (startDate: string) => setState((s) => ({ ...s, startDate }));
   const setMode = (tradingDayMode: TradingDayMode) =>
     setState((s) => ({ ...s, tradingDayMode }));
+  const startFunded = (accountId: string) => {
+    const fundedId = newId();
+    setState((s) => startFundedAccount(s, accountId, today, fundedId));
+    setFocusId((id) => id === accountId ? fundedId : id);
+  };
   const setActual = (iso: string, accountId: string, value: number | null) => {
     // Detect a target reached BY this edit (crossed from below to met) today.
     let reached: AccountLive | null = null;
@@ -1035,6 +1040,7 @@ export default function Home() {
           todayISO={today}
           onSetActual={setActual}
           onToggleRest={toggleRest}
+          onStartFunded={startFunded}
         />
       </section>
 

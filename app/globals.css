@@ -621,6 +621,10 @@ select {
   background: var(--violet-dim);
   color: var(--violet);
 }
+.history-reason.passed {
+  color: var(--accent-text);
+  background: var(--accent-dim);
+}
 .archived-actions {
   display: flex;
   gap: 5px;
@@ -1252,6 +1256,19 @@ tfoot td {
 .th-actual input:focus {
   outline: none;
   border-color: var(--accent);
+}
+.th-funding {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+.th-funding .btn {
+  margin-left: auto;
 }
 .th-delta {
   font-size: 12px;

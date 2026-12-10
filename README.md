@@ -43,6 +43,10 @@ $44,100**.
 
 ## Account history
 
+- **Start funded** on today's evaluation card keeps the evaluation labeled
+  Passed in history and opens a funded account starting in the same trading
+  session. Its P&L starts blank, so evaluation profits, rest days, and payouts
+  stay separate from funded trading, including when both happen on one date.
 - **Breached** moves an account into history without a replacement.
 - **Reset** keeps the old attempt labeled Reset and creates a fresh account
   with the same settings, starting today. The new account starts without logs.

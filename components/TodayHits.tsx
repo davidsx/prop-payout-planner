@@ -18,6 +18,7 @@ interface Props {
   todayISO: string;
   onSetActual: (iso: string, accountId: string, value: number | null) => void;
   onToggleRest: (iso: string, accountId: string) => void;
+  onStartFunded: (accountId: string) => void;
 }
 
 export default function TodayHits({
@@ -27,6 +28,7 @@ export default function TodayHits({
   todayISO,
   onSetActual,
   onToggleRest,
+  onStartFunded,
 }: Props) {
   const rec = actuals || {};
 
@@ -121,6 +123,19 @@ export default function TodayHits({
                     </button>
                   </div>
                 </>
+              )}
+              {phase === "eval" && (
+                <div className="th-funding">
+                  <span className="hint">Passed evaluation?</span>
+                  <button
+                    type="button"
+                    className="btn"
+                    title="Keep this evaluation in history and start funded trading today with a separate P&L"
+                    onClick={() => onStartFunded(a.id)}
+                  >
+                    Start funded
+                  </button>
+                </div>
               )}
             </div>
           );

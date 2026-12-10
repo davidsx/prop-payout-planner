@@ -3,12 +3,13 @@
 // ---------------------------------------------------------------------------
 
 export type PhaseKey = "eval" | "first" | "remaining";
-export type ArchiveReason = "breached" | "reset" | "merged";
+export type ArchiveReason = "breached" | "reset" | "merged" | "passed";
 
 export const ARCHIVE_REASON_LABEL: Record<ArchiveReason, string> = {
   breached: "Breached",
   reset: "Reset",
   merged: "Merged",
+  passed: "Passed",
 };
 
 export interface Phase {
@@ -43,7 +44,8 @@ export interface Account {
   remaining: Phase;
   /**
    * Historical accounts are excluded from active schedules/stats. The reason
-   * distinguishes a breached account, a reset attempt, and merged originals.
+   * distinguishes a breached account, a reset attempt, merged originals, and a
+   * passed evaluation that has a separate funded account.
    * Legacy records may have no reason. `archivedAt` is the event's epoch ms.
    */
   archived?: boolean;
